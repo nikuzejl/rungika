@@ -13,6 +13,8 @@ import { environment } from 'src/environments/environment.prod'
 export class SucessComponent {
   showSpinner = true
   paymentSuccess = false
+  feeCents?: number
+  totalCents?: number
   statusMessage = 'Verifying your payment...'
   sessionId: string | null = null
   orderId: string | null = null
@@ -91,11 +93,11 @@ export class SucessComponent {
         recipientName: this.transferData.recipientName,
         recipientFirstName: this.transferData.recipientFirstName,
         recipientLastName: this.transferData.recipientLastName,
-        recipientEmail: this.transferData.recipientEmail,
         recipientPhone: this.transferData.recipientPhone,
         amount: this.transferData.amount,
         fromCurrency: this.transferData.fromCurrency,
         convertedAmount: this.transferData.convertedAmount,
+        destinationCountry: this.transferData.destinationCountry,
         toCurrency: this.transferData.toCurrency,
         receiveMethod: this.transferData.receiveMethod,
         recipientBankName: this.transferData.recipientBankName,
@@ -104,7 +106,7 @@ export class SucessComponent {
       }
 
       const response = await this.http
-        .post<{ success: boolean; orderId?: number; message?: string }>(
+        .post<{ success: boolean; emailsSent?: boolean; feeCents?: number; totalCents?: number; orderId?: number; message?: string }>(
           `${environment.serverUrl}/api/v1/payment/confirm-payment`,
           confirmationPayload
         )
@@ -112,8 +114,10 @@ export class SucessComponent {
 
       if (response?.success) {
         this.paymentSuccess = true
+        this.feeCents = response.feeCents
+        this.totalCents = response.totalCents
         this.orderId = response.orderId?.toString() || null
-        this.statusMessage = 'Your transfer has been confirmed and emails have been sent.'
+        this.statusMessage = response.emailsSent ? 'Confirmation email sent.' : 'Email delivery incomplete. Keep your order number.'
         // Clear session storage
         sessionStorage.removeItem('transferData')
       } else {

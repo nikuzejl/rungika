@@ -90,3 +90,14 @@
     align-items: center;
   }
 }
+
+.delivery {
+  margin: 1rem auto;
+  max-width: 440px;
+  line-height: 1.5;
+  padding: .85rem;
+  border-radius: 12px;
+  background: #def2ff;
+  color: var(--color-primary-dark);
+  text-align: center;
+}

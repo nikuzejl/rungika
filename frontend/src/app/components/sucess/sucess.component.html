@@ -9,9 +9,18 @@
       }
       @if (paymentSuccess && orderId) {
         <div class="order-success-details">
-          <p class="status-message">Transfer completed successfully!</p>
+          <p class="status-message">Payment received. Your transfer is pending review.</p>
           <p><strong>Order ID: #{{ orderId }}</strong></p>
-          <p class="confirmation-note">Confirmation emails have been sent to both the sender and recipient.</p>
+          <p>{{ transferData.convertedAmount | number:'1.2-2' }} {{ transferData.toCurrency }} for {{ transferData.recipientName }} in {{ transferData.destinationCountry }}</p>
+          @if (feeCents != null && totalCents != null) {
+            <p>Fees {{ feeCents / 100 | number:'1.2-2' }} {{ transferData.fromCurrency }}</p>
+            <p><strong>Total paid {{ totalCents / 100 | number:'1.2-2' }} {{ transferData.fromCurrency }}</strong></p>
+          }
+          <p>{{ transferData.receiveMethod }} {{ transferData.recipientBankName }} {{ transferData.pickupLocation }}</p>
+          @if (transferData.pickupLocation) {
+            <p>Wait for pickup approval before traveling. Bring matching photo ID.</p>
+          }
+          <p class="confirmation-note">{{ statusMessage }}</p>
         </div>
       }
       @if (!paymentSuccess) {

@@ -46,7 +46,7 @@ public class EmailUtility {
                 "Transfer Details:\n" +
                 "Order ID: %d\n" +
                 "Amount: %s %s\n\n" +
-                "We are working on it, and will notified soon when it coompleted.\n\n" +
+                "Your transfer is pending review.\n\n" +
                 "Best regards,\n" +
                 "The Rungika Team",
                 senderName, orderId, amount, toCurrency);

@@ -41,3 +41,15 @@ gradle bootRun
 - Stripe
 - exchangerate-api.com
 - resend.com
+
+### Destinations and cash pickup
+
+Select Burundi for BIF or USD and Rwanda for RWF or USD. The calculator uses
+a 1:1 rate for USD to USD and the exchange rate feed for CAD to USD.
+
+Cash pickup includes all transfer banks in the selected country. Burundi also offers
+COOPEC and Régie Nationale des Postes. Rwanda also offers SACCO. USD payouts
+use the same country-specific list.
+
+Paid orders enter the existing manual review queue. Operators must coordinate pickup approval, recipient
+notification and collection with the partner. There is no automated payout connection.

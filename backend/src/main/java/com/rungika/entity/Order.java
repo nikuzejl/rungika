@@ -32,13 +32,17 @@ public class Order {
     private String recipientPhone;
 
     private Double amount;
+    private Long feeCents;
+    private Long totalCents;
     private String fromCurrency;
     private Double convertedAmount;
     private String toCurrency;
+    private String destinationCountry;
     private String receiveMethod;
     private String recipientBankName;
     private String recipientAccountNumber;
     private String deliveryChannel;
+    private String pickupLocation;
 
     private String adminStatusNote;
     private String adminStatusPhoto;

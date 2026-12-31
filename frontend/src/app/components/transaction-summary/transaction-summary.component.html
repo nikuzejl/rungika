@@ -12,7 +12,7 @@
           <span class="detail-label">Last name:</span> {{ senderDetails.value.lastName }}
         </div>
         <div class="detail">
-          <span class="detail-label">Phone:</span> {{ senderDetails.value.phone }}
+          <span class="detail-label">Phone:</span> {{ senderDetails.value.senderPhoneCountryCode }}{{ senderDetails.value.phone }}
         </div>
         <div class="detail">
           <span class="detail-label">Email:</span> {{ senderDetails.value.email }}
@@ -21,20 +21,17 @@
       <div class="summary-card">
         <h2>Receiver</h2>
         <div class="detail">
-          <span class="detail-label">Email:</span> {{ receiverDetails.value.firstName }}
+          <span class="detail-label">First name:</span> {{ receiverDetails.value.firstName }}
         </div>
         <div class="detail">
           <span class="detail-label">Last name:</span> {{ receiverDetails.value.lastName }}
         </div>
         <div class="detail">
-          <span class="detail-label">Phone:</span> {{ receiverDetails.value.phone }}
-        </div>
-        <div class="detail">
-          <span class="detail-label">Email:</span> {{ receiverDetails.value.email }}
+          <span class="detail-label">Phone:</span> {{ receiverDetails.getRawValue().receiverPhoneCountryCode }}{{ receiverDetails.value.phone }}
         </div>
         @if (transactionDetails.value.receiveMethod === 'Bank Transfer') {
           <div class="detail">
-            <span class="detail-label">Bank name:</span> {{ receiverDetails.value.recipientBankName }}
+            <span class="detail-label">Bank name:</span> {{ transactionDetails.value.recipientBankName }}
           </div>
         }
         @if (transactionDetails.value.receiveMethod === 'Bank Transfer') {
@@ -44,16 +41,26 @@
         }
       </div>
       <div class="summary-card">
-        <h2>Transfer details</h2>
+        <h2>Transfer to {{ transactionDetails.value.destinationCountry }}</h2>
         <div class="detail">
           <span class="detail-label">You send:</span> {{ transactionDetails.value.amount }} {{ transactionDetails.value.fromCurrency }}
+        </div>
+        <div class="detail">
+          <span class="detail-label">Fees:</span> {{ cost.fees | number:'1.2-2' }} {{ transactionDetails.value.fromCurrency }}
+        </div>
+        <div class="detail">
+          <span class="detail-label">Total to pay:</span> <strong>{{ cost.total | number:'1.2-2' }} {{ transactionDetails.value.fromCurrency }}</strong>
         </div>
         <div class="detail">
           <span class="detail-label">They receive:</span> {{ transactionDetails.value.convertedAmount }} {{ transactionDetails.value.toCurrency }}
         </div>
         <div class="detail">
-          <span class="detail-label">Receive method:</span> {{ transactionDetails.value.receiveMethod }}
+          <span class="detail-label">Delivery:</span> {{ transactionDetails.value.receiveMethod }}
         </div>
+        @if (transactionDetails.value.pickupLocation) {
+          <div class="detail"><strong>Pickup location</strong> {{ transactionDetails.value.pickupLocation }}</div>
+          <p>Wait for pickup approval before traveling. Bring matching photo ID.</p>
+        }
       </div>
     </div>
     @if (paymentError) {
@@ -63,6 +70,7 @@
     }
     <div class="actions-row">
       <button class="btn-primary" (click)="pay()" [disabled]="showSpinner" [attr.aria-busy]="showSpinner">Proceed to payment</button>
+      <button class="btn-secondary" (click)="editRecipient.emit()">Edit recipient</button>
       <button class="btn-secondary" (click)="edit()">Restart</button>
     </div>
   </div>

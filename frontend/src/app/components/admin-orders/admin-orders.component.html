@@ -29,9 +29,10 @@
               @for (order of pendingOrders; track order) {
                 <mat-card class="order-card">
                   <h3>Order #{{ order.orderId }}</h3>
+                  <p><strong>Delivery</strong> {{ order.destinationCountry }} {{ order.receiveMethod }} {{ order.recipientBankName }} {{ order.pickupLocation }}</p>
                   <p><strong>Status:</strong> {{ order.status }}</p>
                   <p><strong>Sender:</strong> {{ order.senderFirstName }} {{ order.senderLastName }} ({{ order.senderEmail }})</p>
-                  <p><strong>Recipient:</strong> {{ order.recipientFirstName }} {{ order.recipientLastName }} ({{ order.recipientEmail }})</p>
+                  <p><strong>Recipient:</strong> {{ order.recipientFirstName }} {{ order.recipientLastName }}</p>
                   <p><strong>Amount:</strong> {{ order.amount }} {{ order.fromCurrency }} -> {{ order.convertedAmount }} {{ order.toCurrency }}</p>
                   <mat-form-field appearance="outline" class="full-width">
                     <mat-label>New status</mat-label>
@@ -77,9 +78,10 @@
               @for (order of failedOrders; track order) {
                 <mat-card class="order-card">
                   <h3>Order #{{ order.orderId }}</h3>
+                  <p><strong>Delivery</strong> {{ order.destinationCountry }} {{ order.receiveMethod }} {{ order.recipientBankName }} {{ order.pickupLocation }}</p>
                   <p><strong>Status:</strong> {{ order.status }}</p>
                   <p><strong>Sender:</strong> {{ order.senderFirstName }} {{ order.senderLastName }} ({{ order.senderEmail }})</p>
-                  <p><strong>Recipient:</strong> {{ order.recipientFirstName }} {{ order.recipientLastName }} ({{ order.recipientEmail }})</p>
+                  <p><strong>Recipient:</strong> {{ order.recipientFirstName }} {{ order.recipientLastName }}</p>
                   <p><strong>Amount:</strong> {{ order.amount }} {{ order.fromCurrency }} -> {{ order.convertedAmount }} {{ order.toCurrency }}</p>
                   @if (order.adminStatusNote) {
                     <p><strong>Admin note:</strong> {{ order.adminStatusNote }}</p>
@@ -109,9 +111,10 @@
               @for (order of completedOrders; track order) {
                 <mat-card class="order-card">
                   <h3>Order #{{ order.orderId }}</h3>
+                  <p><strong>Delivery</strong> {{ order.destinationCountry }} {{ order.receiveMethod }} {{ order.recipientBankName }} {{ order.pickupLocation }}</p>
                   <p><strong>Status:</strong> {{ order.status }}</p>
                   <p><strong>Sender:</strong> {{ order.senderFirstName }} {{ order.senderLastName }} ({{ order.senderEmail }})</p>
-                  <p><strong>Recipient:</strong> {{ order.recipientFirstName }} {{ order.recipientLastName }} ({{ order.recipientEmail }})</p>
+                  <p><strong>Recipient:</strong> {{ order.recipientFirstName }} {{ order.recipientLastName }}</p>
                   <p><strong>Amount:</strong> {{ order.amount }} {{ order.fromCurrency }} -> {{ order.convertedAmount }} {{ order.toCurrency }}</p>
                   @if (order.adminStatusNote) {
                     <p><strong>Admin note:</strong> {{ order.adminStatusNote }}</p>

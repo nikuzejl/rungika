@@ -6,7 +6,7 @@ import { Injectable } from '@angular/core';
 export class CurrencyService {
   currencies: Map<string, number> = new Map();
   fromCurrencies = ["USD", "CAD"];
-  toCurrencies = ["BIF", "RWF"];
+  toCurrencies = ["BIF", "RWF", "USD"];
   failedToFindExchangeRate = false;
   private readonly exchangeRateUrl = 'https://open.er-api.com/v6/latest/';
 
@@ -28,67 +28,18 @@ export class CurrencyService {
   }
 
   async getExchangeRates(fromCurrencies: string[], toCurrencies: string[]): Promise<Map<string, number>> {
-    const requests = fromCurrencies.flatMap((fromCurrency) =>
-      toCurrencies.map(async (toCurrency) => {
-        const currencyPair = this.getCurrencyPairKey(fromCurrency, toCurrency);
-        const exchangeRate = await this.getExchangeRate(fromCurrency, toCurrency);
-
-        if (exchangeRate === undefined) {
-          const errorMessage = `Exchange rate from ${fromCurrency} to ${toCurrency} not available in API response.`;
-          console.error(errorMessage);
-          throw new Error(errorMessage);
-        }
-
-        return [currencyPair, exchangeRate] as const;
-      })
-    );
-
-    return new Map(await Promise.all(requests));
-  }
-
-  async getExchangeRate(fromCurrency: string, toCurrency: string): Promise<number | undefined> {
-    try {
-      const requestUrl = `${this.exchangeRateUrl}${fromCurrency}`;
-      console.log('Fetching exchange rate', { fromCurrency, toCurrency, requestUrl });
-
-      const response = await fetch(requestUrl, {
-        method: 'GET',
-        headers: {
-          accept: '*/*'
-        }
-      });
-
-      console.log('Exchange rate response received', {
-        fromCurrency,
-        toCurrency,
-        status: response.status,
-        ok: response.ok
-      });
-
-      if (!response.ok) {
-        this.failedToFindExchangeRate = true;
-        const errorMessage = `HTTP error! Status: ${response.status}`;
-        console.error(errorMessage);
-        throw new Error(errorMessage);
-      }
-
+    const rates = new Map<string, number>();
+    await Promise.all(fromCurrencies.map(async from => {
+      const response = await fetch(this.exchangeRateUrl + from);
+      if (!response.ok) throw new Error("Could not load rates for " + from);
       const data = await response.json();
-      console.log('Exchange rate payload', { fromCurrency, toCurrency, data });
-
-      const exchangeRate = this.extractExchangeRate(data, toCurrency);
-      console.log('Extracted exchange rate', { fromCurrency, toCurrency, exchangeRate });
-
-      if (exchangeRate === undefined) {
-        this.failedToFindExchangeRate = true;
-        console.warn('Exchange rate missing from payload', { fromCurrency, toCurrency, data });
+      for (const to of toCurrencies) {
+        const rate = from === to ? 1 : this.extractExchangeRate(data, to);
+        if (!rate || rate <= 0) throw new Error("Missing rate for " + from + "/" + to);
+        rates.set(this.getCurrencyPairKey(from, to), rate);
       }
-
-      return exchangeRate;
-    } catch (error) {
-      this.failedToFindExchangeRate = true;
-      console.error('Error fetching exchange rate data', { fromCurrency, toCurrency, error });
-      throw error;
-    }
+    }));
+    return rates;
   }
 
   private extractExchangeRate(data: any, toCurrency: string): number | undefined {

@@ -1,5 +1,13 @@
 @if (!isSummaryVisible) {
   <div class="recipient-page">
+    @if (currentStep === 'receiver' && transactionDetails) {
+      <p class="delivery">{{ transactionDetails.value.receiveMethod }}
+        @if (transactionDetails.value.pickupLocation) {
+          &middot; {{ transactionDetails.value.pickupLocation }}
+          <br>Enter the recipient's name exactly as it appears on their photo ID.
+        }
+      </p>
+    }
     <div class="recipient-grid">
       @if (currentStep === 'sender') {
         <div [formGroup]="senderForm" class="sender-form auth-page">
@@ -87,17 +95,6 @@
                 <mat-error>Last name is required</mat-error>
               }
             </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Email</mat-label>
-              <mat-icon matPrefix>email</mat-icon>
-              <input type="text" matInput formControlName="email">
-              @if (receiverForm.get('email')!.hasError('required')) {
-                <mat-error>Email is required</mat-error>
-              }
-              @if (receiverForm.get('email')!.hasError('email')) {
-                <mat-error>Invalid email format</mat-error>
-              }
-            </mat-form-field>
             <div class="phone-fields">
               <mat-form-field appearance="outline" class="country-code-field">
                 <mat-label>Code</mat-label>
@@ -121,15 +118,14 @@
             </div>
             @if (isBankTransfer()) {
               <div>
-                <mat-form-field appearance="outline">
-                  <mat-label>Recipient bank name</mat-label>
-                  <input type="text" matInput formControlName="recipientBankName">
-                  @if (receiverForm.get('recipientBankName')?.hasError('required')) {
-                    <mat-error>Bank name is required</mat-error>
-                  }
-                  @if (receiverForm.get('recipientBankName')?.hasError('minlength')) {
-                    <mat-error>Bank name is too short</mat-error>
-                  }
+                <mat-form-field appearance="outline" [formGroup]="transactionDetails">
+                  <mat-label>Recipient bank in {{ transactionDetails.value.destinationCountry }}</mat-label>
+                  <mat-select formControlName="recipientBankName" required>
+                    @for (bank of banks[transactionDetails.value.destinationCountry]; track bank) {
+                      <mat-option [value]="bank">{{ bank }}</mat-option>
+                    }
+                  </mat-select>
+                  <mat-error>Choose a bank</mat-error>
                 </mat-form-field>
                 <mat-form-field appearance="outline">
                   <mat-label>Recipient account number</mat-label>
@@ -151,13 +147,18 @@
       }
     </div>
     <div class="actions-row">
+      @if (!loggedIn && currentStep === 'receiver') {
+        <button class="btn-secondary" (click)="currentStep = 'sender'">Back</button>
+      } @else {
+        <a class="btn-secondary" routerLink="/home">Start over</a>
+      }
       <button
         class="btn-primary"
         [class.valid]="formValid()"
         [class.invalid]="!formValid()"
         [disabled]="!formValid()"
         (click)="continue()">
-        Continue
+        {{ currentStep === 'receiver' ? 'Review transfer' : 'Continue' }}
       </button>
     </div>
   </div>
@@ -165,6 +166,7 @@
 
 @if (isSummaryVisible) {
   <app-transaction-summary
+    (editRecipient)="isSummaryVisible = false"
     [senderDetails]="senderForm"
     [receiverDetails]="receiverForm"
     [transactionDetails]="transactionDetails">

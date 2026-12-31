@@ -1,3 +1,4 @@
+import { TransactionService } from '../../services/transaction.service'
 import { Component } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
@@ -26,6 +27,7 @@ export class AccountDetailsComponent {
     constructor(
       private authService: AuthService,
       private router: Router,
+      private transactionService: TransactionService,
       private dialog: MatDialog
     ) { }
   
@@ -42,7 +44,17 @@ export class AccountDetailsComponent {
       this.router.navigate(['/admin/orders-special'])
     }
 
-    private loadOrders() {
+    sendAgain(order: any) {
+      const {fromCurrency, toCurrency, destinationCountry, amount, receiveMethod, recipientFirstName, recipientLastName,
+        recipientPhone} = order
+      this.transactionService.repeat = {
+        fromCurrency, toCurrency, destinationCountry, amount, receiveMethod, recipientFirstName, recipientLastName,
+        recipientPhone
+      }
+      this.router.navigate(['/home'], {state: { sendAgain: true }})
+    }
+
+    loadOrders() {
       this.ordersLoading = true
       this.ordersErrorMessage = ''
 
@@ -68,7 +80,7 @@ export class AccountDetailsComponent {
         return fullName
       }
 
-      return order?.recipientName || order?.recipientEmail || 'N/A'
+      return order?.recipientName || order?.recipientPhone || 'N/A'
     }
 
     getTransferDisplay(order: any): string {
@@ -88,6 +100,7 @@ export class AccountDetailsComponent {
     }
   
     logout() {
+      this.transactionService.repeat = null
       this.authService.clearCredentials()
       this.signedIn = false
       this.router.navigate(['/home'], {
@@ -138,6 +151,7 @@ export class AccountDetailsComponent {
           
           // Clear storage and redirect after 2 seconds
           setTimeout(() => {
+            this.transactionService.repeat = null
             this.authService.clearCredentials()
             this.router.navigate(['/home'])
           }, 2000)

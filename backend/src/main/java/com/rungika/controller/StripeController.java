@@ -1,6 +1,12 @@
 package com.rungika.controller;
 
 import com.stripe.Stripe;
+import com.rungika.config.PickupDirectory;
+import com.rungika.config.Destination;
+import java.math.BigDecimal;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.checkout.Session;
 import com.stripe.param.checkout.SessionCreateParams;
@@ -43,28 +49,66 @@ public class StripeController {
     @Autowired
     private EmailService emailService;
 
+    @Autowired
+    private PickupDirectory pickupDirectory;
+
+    @GetMapping("/pickup-locations")
+    public List<PickupDirectory.Location> locations() {
+        return pickupDirectory.getLocations();
+    }
+
     @PostMapping("/submit-details")
     public Map<String, String> submitPaymentDetails(@RequestBody CheckoutDetails checkoutDetails) throws StripeException {
         HashMap<String, Object> map = (HashMap<String, Object>) checkoutDetails.getTransferDetails();
         CheckoutPayment payment = new CheckoutPayment();
-        payment.setAmount(Integer.toUnsignedLong((Integer) map.get("amount")) * 100);
+        long cents;
+        try {
+            cents = new BigDecimal(String.valueOf(map.get("amount"))).movePointRight(2).longValueExact();
+        } catch (NumberFormatException | ArithmeticException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid amount");
+        }
+        if (cents < 1000 || cents > 1000000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount outside transfer limits");
+        }
+        long feeCents = transferFeeCents(cents);
+        payment.setAmount(cents + feeCents);
         payment.setCurrency((String) map.get("fromCurrency"));
         payment.setCancelUrl(cancelUrl);
         payment.setSuccessUrl(withSessionIdParam(successUrl));
         payment.setQuantity(1);
-        payment.setName(map.get("amount") + (String) map.get("fromCurrency"));
+        payment.setName("Rungika transfer including fees");
 
-        return handleRequest(payment);
+        String currency = (String) map.get("toCurrency");
+        Destination destination = Destination.resolve((String) map.get("destinationCountry"), currency);
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("transferCents", Long.toString(cents));
+        metadata.put("destinationCountry", destination.name());
+        metadata.put("receiveCurrency", currency);
+        if ("Cash Pickup".equals(map.get("receiveMethod"))) {
+            var location = pickupDirectory.require(destination, (String) map.get("pickupLocation"));
+            metadata.put("pickupLocation", location.label());
+        } else if ("Bank Transfer".equals(map.get("receiveMethod"))) {
+            metadata.put("recipientBankName", destination.requireBank((String) map.get("recipientBankName")));
+        } else {
+            destination.requireLocalWalletCurrency(currency);
+        }
+        return handleRequest(payment, metadata);
+    }
+
+    private static long transferFeeCents(long cents) {
+        // Round 5% to the nearest cent, with half cents rounded up.
+        return (cents * 5 + 50) / 100;
     }
 
     @PostMapping("/submit")
     public Map<String, String> paymentWithCheckoutPage(@RequestBody CheckoutPayment payment) throws StripeException {
-        return handleRequest(payment);
+        return handleRequest(payment, Map.of());
     }
 
-    public Map<String, String> handleRequest(CheckoutPayment payment) throws StripeException {
+    public Map<String, String> handleRequest(CheckoutPayment payment, Map<String, String> metadata) throws StripeException {
         init(exchangeRateApiKey);
         SessionCreateParams params = SessionCreateParams.builder()
+                .putAllMetadata(metadata)
                 .addPaymentMethodType(SessionCreateParams.PaymentMethodType.CARD)
                 .setMode(SessionCreateParams.Mode.PAYMENT).setSuccessUrl(payment.getSuccessUrl())
                 .setCancelUrl(
@@ -134,19 +178,66 @@ public class StripeController {
             order.setAmount(confirmation.getAmount());
             order.setFromCurrency(confirmation.getFromCurrency());
             order.setConvertedAmount(confirmation.getConvertedAmount());
-            order.setToCurrency(confirmation.getToCurrency());
+            var metadata = session.getMetadata();
+            // Sessions created before the fee was introduced have no transferCents.
+            if (metadata.containsKey("transferCents")) {
+                long principal = Long.parseLong(metadata.get("transferCents"));
+                long fee = transferFeeCents(principal);
+                if (session.getAmountTotal() != principal + fee
+                        || !session.getCurrency().equalsIgnoreCase(confirmation.getFromCurrency())
+                        || BigDecimal.valueOf(confirmation.getAmount()).movePointRight(2).longValueExact() != principal) {
+                    return Map.of("success", false, "message", "Transfer amount does not match checkout.");
+                }
+                order.setFeeCents(fee);
+                order.setTotalCents(session.getAmountTotal());
+            }
+            String currency = confirmation.getToCurrency();
+            Destination destination = Destination.resolve(confirmation.getDestinationCountry(), currency);
+            String checkoutCurrency = metadata.getOrDefault("receiveCurrency", metadata.get("pickupCurrency"));
+            if ((checkoutCurrency != null && !checkoutCurrency.equals(currency))
+                    || !destination.name().equals(metadata.getOrDefault("destinationCountry", destination.name()))
+                    || ("USD".equals(currency) && !metadata.containsKey("destinationCountry"))) {
+                return Map.of("success", false, "message", "Destination does not match checkout.");
+            }
+            order.setDestinationCountry(destination.name());
+            order.setToCurrency(currency);
             order.setReceiveMethod(confirmation.getReceiveMethod());
-                order.setRecipientBankName(confirmation.getRecipientBankName());
+            String bank = metadata.get("recipientBankName");
+            if (bank != null && (!"Bank Transfer".equals(confirmation.getReceiveMethod())
+                    || !bank.equals(confirmation.getRecipientBankName()))) {
+                return Map.of("success", false, "message", "Bank does not match checkout.");
+            }
+            String pickup = metadata.get("pickupLocation");
+            if ("Cash Pickup".equals(confirmation.getReceiveMethod()) || pickup != null) {
+                if (pickup == null || !"Cash Pickup".equals(confirmation.getReceiveMethod())) {
+                    return Map.of("success", false, "message", "Pickup details do not match checkout.");
+                }
+                order.setDeliveryChannel("CASH_PICKUP");
+                order.setPickupLocation(pickup);
+            } else if ("Bank Transfer".equals(confirmation.getReceiveMethod())) {
+                order.setRecipientBankName(destination.requireBank(confirmation.getRecipientBankName()));
                 order.setRecipientAccountNumber(confirmation.getRecipientAccountNumber());
-                order.setDeliveryChannel(
-                    confirmation.getDeliveryChannel() != null && !confirmation.getDeliveryChannel().isBlank()
-                        ? confirmation.getDeliveryChannel()
-                        : ("Bank Transfer".equals(confirmation.getReceiveMethod()) ? "BANK_TRANSFER" : "MOBILE_MONEY")
-                );
-                    Order savedOrder = orderService.createOrder(order);
-                    long orderId = savedOrder.getOrderId();
+                order.setDeliveryChannel("BANK_TRANSFER");
+            } else {
+                destination.requireLocalWalletCurrency(currency);
+                order.setDeliveryChannel("MOBILE_MONEY");
+            }
+            Order savedOrder = orderService.createOrder(order);
+            long orderId = savedOrder.getOrderId();
+            String instructions = "\n\nDestination: " + destination.name();
+            if (savedOrder.getFeeCents() != null) {
+                instructions += "\nFees: " + BigDecimal.valueOf(savedOrder.getFeeCents(), 2) + " " + order.getFromCurrency()
+                        + "\nTotal paid: " + BigDecimal.valueOf(savedOrder.getTotalCents(), 2) + " " + order.getFromCurrency();
+            }
+            if (pickup != null) instructions += "\nCash pickup at " + pickup
+                    + ". Wait for pickup approval before traveling. Bring matching photo ID.";
 
-            // Send confirmation emails
+            responseData.put("success", true);
+            responseData.put("orderId", orderId);
+            responseData.put("feeCents", savedOrder.getFeeCents());
+            responseData.put("totalCents", savedOrder.getTotalCents());
+            responseData.put("emailsSent", false);
+            // Email delivery failures must not discard a paid order.
             var senderEmail = EmailUtility.createTransferConfirmationEmail(
                     confirmation.getSenderEmail(),
                     orderId,
@@ -157,16 +248,21 @@ public class StripeController {
                     confirmation.getConvertedAmount(),
                     confirmation.getToCurrency()
             );
+            senderEmail.setText(senderEmail.getText() + instructions);
             boolean senderEmailSent = emailService.sendEmail(senderEmail).get(10, java.util.concurrent.TimeUnit.SECONDS);
 
-            var recipientEmail = EmailUtility.createTransferNotificationEmail(
-                    confirmation.getRecipientEmail(),
-                    orderId,
-                    confirmation.getSenderName(),
-                    confirmation.getConvertedAmount(),
-                    confirmation.getToCurrency()
-            );
-            boolean recipientEmailSent = emailService.sendEmail(recipientEmail).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            boolean recipientEmailSent = true;
+            if (confirmation.getRecipientEmail() != null && !confirmation.getRecipientEmail().isBlank()) {
+                var recipientEmail = EmailUtility.createTransferNotificationEmail(
+                        confirmation.getRecipientEmail(),
+                        orderId,
+                        confirmation.getSenderName(),
+                        confirmation.getConvertedAmount(),
+                        confirmation.getToCurrency()
+                );
+                recipientEmail.setText(recipientEmail.getText() + instructions);
+                recipientEmailSent = emailService.sendEmail(recipientEmail).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            }
 
                 boolean adminEmailsSent = true;
                 String[] configuredAdminEmails = adminSeedEmails == null ? new String[0] : adminSeedEmails.split(",");
@@ -186,22 +282,16 @@ public class StripeController {
                     confirmation.getConvertedAmount(),
                     confirmation.getToCurrency()
                 );
+                adminEmail.setText(adminEmail.getText() + instructions);
                 adminEmailsSent = emailService.sendEmail(adminEmail).get(10, java.util.concurrent.TimeUnit.SECONDS);
                 }
 
-                if (!senderEmailSent || !recipientEmailSent || !adminEmailsSent) {
-                orderService.deleteOrder(orderId);
-                responseData.put("success", false);
-                responseData.put("message", "Payment confirmed, but we could not send the confirmation emails. The order was not kept.");
-                return responseData;
-            }
-
-            responseData.put("success", true);
-            responseData.put("orderId", orderId);
+            responseData.put("emailsSent", senderEmailSent && recipientEmailSent && adminEmailsSent);
             responseData.put("message", "Payment confirmed. Order is pending admin review.");
         } catch (Exception e) {
-            responseData.put("success", false);
-            responseData.put("message", "Error processing payment...");
+            responseData.putIfAbsent("success", false);
+            responseData.put("message", responseData.containsKey("orderId")
+                    ? "Payment confirmed. Notification delivery incomplete." : "Error processing payment.");
         }
 
         return responseData;

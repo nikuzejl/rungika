@@ -1,11 +1,10 @@
+import { RECIPIENT_BANKS } from 'src/app/helpers/recipient-banks'
 import { Component, OnInit } from '@angular/core'
 import { FormControl, FormGroup, Validators } from '@angular/forms'
-import { loadStripe } from '@stripe/stripe-js'
 import { AuthService } from 'src/app/services/auth.service'
 import { TransactionService } from 'src/app/services/transaction.service'
-import { environment } from 'src/environments/environment.prod'
 import { Router } from '@angular/router'
-import { CURRENCY_PHONE_CODE_MAP, PHONE_COUNTRY_CODES, SUPPORTED_PHONE_CODES } from 'src/app/helpers/phone-country-codes'
+import { DESTINATION_PHONE_CODES, PHONE_COUNTRY_CODES, SUPPORTED_PHONE_CODES } from 'src/app/helpers/phone-country-codes'
 
 @Component({
     selector: 'app-recipient-details',
@@ -14,6 +13,8 @@ import { CURRENCY_PHONE_CODE_MAP, PHONE_COUNTRY_CODES, SUPPORTED_PHONE_CODES } f
     standalone: false
 })
 export class RecipientDetailsComponent implements OnInit {
+  readonly banks = RECIPIENT_BANKS
+
   currentStep: 'sender' | 'receiver' = 'sender'
   isSummaryVisible = false
   loggedIn = false
@@ -22,7 +23,6 @@ export class RecipientDetailsComponent implements OnInit {
   senderForm!: FormGroup
   receiverForm!: FormGroup
   errorMessage = ''
-  stripePromise = loadStripe(environment.STRIPE_PUBLIC_KEY)
   transactionDetails!: FormGroup
 
   constructor(
@@ -40,8 +40,18 @@ export class RecipientDetailsComponent implements OnInit {
 
     this.createForms()
     this.applyReceiverPhoneCodeRestriction()
-    this.applyReceiverBankValidators()
     this.loggedIn = this.authService.credentials.loggedIn
+
+    const repeat = this.transactionService.repeat
+    this.transactionService.repeat = null
+    if (this.loggedIn && repeat) {
+      const phone = this.splitPhoneNumber(repeat.recipientPhone)
+      this.receiverForm.patchValue({
+        firstName: repeat.recipientFirstName,
+        lastName: repeat.recipientLastName,
+        phone: phone.countryCode === this.receiverForm.getRawValue().receiverPhoneCountryCode ? phone.localPhone : ''
+      })
+    }
 
     if (this.loggedIn) {
       const phoneParts = this.splitPhoneNumber(this.authService.credentials.phone)
@@ -55,8 +65,8 @@ export class RecipientDetailsComponent implements OnInit {
   }
 
   private applyReceiverPhoneCodeRestriction() {
-    const destinationCurrency = this.transactionDetails?.value?.toCurrency
-    const mappedCode = CURRENCY_PHONE_CODE_MAP[destinationCurrency]
+    const destinationCountry = this.transactionDetails.value.destinationCountry
+    const mappedCode = DESTINATION_PHONE_CODES[destinationCountry]
     const receiverCodeControl = this.receiverForm.get('receiverPhoneCountryCode')
 
     if (!receiverCodeControl) {
@@ -76,54 +86,31 @@ export class RecipientDetailsComponent implements OnInit {
 
   createForms() {
     this.senderForm = new FormGroup({
-      firstName: new FormControl('', Validators.required),
-      lastName: new FormControl('', Validators.required),
+      firstName: new FormControl('', [Validators.required, Validators.pattern(/.*\S.*/)]),
+      lastName: new FormControl('', [Validators.required, Validators.pattern(/.*\S.*/)]),
       email: new FormControl('', [Validators.required, Validators.email]),
       senderPhoneCountryCode: new FormControl('+1', Validators.required),
       phone: new FormControl('', [Validators.required, Validators.pattern('^[0-9]*$')]),
     })
 
     this.receiverForm = new FormGroup({
-      firstName: new FormControl('', Validators.required),
-      lastName: new FormControl('', Validators.required),
-      email: new FormControl('', [Validators.required, Validators.email]),
+      firstName: new FormControl('', [Validators.required, Validators.pattern(/.*\S.*/)]),
+      lastName: new FormControl('', [Validators.required, Validators.pattern(/.*\S.*/)]),
       receiverPhoneCountryCode: new FormControl('+1', Validators.required),
       phone: new FormControl('', [Validators.required, Validators.pattern('^[0-9]*$')]),
-      recipientBankName: new FormControl(''),
-      recipientAccountNumber: new FormControl('')
+      recipientAccountNumber: new FormControl('', this.isBankTransfer() ? [
+        Validators.required, Validators.minLength(4), Validators.pattern(/^[A-Za-z0-9]+$/)
+      ] : [])
     })
   }
 
   continue() {
-    if (this.currentStep === 'sender' && this.senderForm.valid) {
-      this.senderForm.get('phone')!.setValue(
-        this.composePhoneNumber(
-          this.senderForm.get('senderPhoneCountryCode')!.value,
-          this.senderForm.get('phone')!.value
-        )
-      )
+    if (!this.formValid()) return
+    if (this.currentStep === 'sender') {
       this.currentStep = 'receiver'
-    } else if (this.currentStep === 'receiver' && this.receiverForm.valid) {
-      if (this.loggedIn) {
-        this.senderForm.get('phone')!.setValue(
-          this.composePhoneNumber(
-            this.senderForm.get('senderPhoneCountryCode')!.value,
-            this.senderForm.get('phone')!.value
-          )
-        )
-      }
-      this.receiverForm.get('phone')!.setValue(
-        this.composePhoneNumber(
-          this.receiverForm.get('receiverPhoneCountryCode')!.value,
-          this.receiverForm.get('phone')!.value
-        )
-      )
+    } else {
       this.isSummaryVisible = true
     }
-  }
-
-  private composePhoneNumber(countryCode: string, localPhone: string): string {
-    return `${countryCode}${localPhone}`
   }
 
   private splitPhoneNumber(phone: string): { countryCode: string; localPhone: string } {
@@ -144,32 +131,6 @@ export class RecipientDetailsComponent implements OnInit {
     return { countryCode: '+1', localPhone: value.replace(/^\+/, '') }
   }
 
-  private applyReceiverBankValidators() {
-    const bankNameControl = this.receiverForm.get('recipientBankName')
-    const accountNumberControl = this.receiverForm.get('recipientAccountNumber')
-
-    if (!bankNameControl || !accountNumberControl) {
-      return
-    }
-
-    if (this.isBankTransfer()) {
-      bankNameControl.setValidators([Validators.required, Validators.minLength(2)])
-      accountNumberControl.setValidators([
-        Validators.required,
-        Validators.minLength(4),
-        Validators.pattern(/^[A-Za-z0-9]+$/)
-      ])
-    } else {
-      bankNameControl.clearValidators()
-      accountNumberControl.clearValidators()
-      bankNameControl.setValue('')
-      accountNumberControl.setValue('')
-    }
-
-    bankNameControl.updateValueAndValidity({ emitEvent: false })
-    accountNumberControl.updateValueAndValidity({ emitEvent: false })
-  }
-
   isBankTransfer(): boolean {
     return this.transactionDetails?.value?.receiveMethod === 'Bank Transfer'
   }
@@ -180,7 +141,7 @@ export class RecipientDetailsComponent implements OnInit {
     }
 
     if (this.currentStep === 'receiver') {
-      return this.receiverForm.valid
+      return this.receiverForm.valid && this.transactionDetails.valid
     }
 
     return false

@@ -12,7 +12,7 @@ export const PHONE_COUNTRY_CODES: PhoneCountryCodeOption[] = [
 
 export const SUPPORTED_PHONE_CODES = [...new Set(PHONE_COUNTRY_CODES.map(item => item.code))]
 
-export const CURRENCY_PHONE_CODE_MAP: Record<string, string> = {
-  BIF: '+257',
-  RWF: '+250'
+export const DESTINATION_PHONE_CODES: Record<string, string> = {
+  Burundi: '+257',
+  Rwanda: '+250'
 }

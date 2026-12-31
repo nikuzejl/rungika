@@ -4,19 +4,12 @@
     <div class="hero-copy">
       <span class="hero-eyebrow">Fast and trusted transfers</span>
       <h1>Simple, safe, and transparent way to send money to your loved ones.</h1>
-      <p class="hero-description">
-        Check the latest rate, estimate what they receive, and send in just a few steps.
-      </p>
-      <div class="hero-points">
-        <span>Live exchange rates</span>
-        <span>Mobile wallet or bank payout</span>
-        <span>Simple and secure flow</span>
-      </div>
+      <p class="hero-description">Check the latest rate, estimate what they receive, and send in just a few steps.</p>
     </div>
 
     <mat-card class="transfer-card">
       <div class="card-intro">
-        <h2>Start your transfer</h2>
+        <h2>{{ repeat ? 'Send again to ' + repeat.recipientFirstName : 'Start your transfer' }}</h2>
       </div>
 
       @if (isLoadingRates) {
@@ -27,7 +20,7 @@
 
       @if (!isLoadingRates && exchangeRateError[0]) {
         <div class="error-banner">
-          We could not fetch fresh exchange rates right now. Please try again in a moment.
+          We could not fetch fresh exchange rates right now. <button type="button" (click)="ngOnInit()">Try again</button>
         </div>
       }
 
@@ -42,10 +35,22 @@
           <mat-card-content>
             <form [formGroup]="form" #formDirective="ngForm" (ngSubmit)="goToRecipientDetails()">
               <div class="field-group">
+                <mat-form-field appearance="outline" class="full-width-field">
+                  <mat-label>Send to</mat-label>
+                  <mat-select formControlName="destinationCountry" (selectionChange)="changeCountry()">
+                    <mat-select-trigger>
+                      <img class="flag-icon" alt="" [src]="'/assets/' + destination.flag + '.svg'" /> {{ country }}
+                    </mat-select-trigger>
+                    <mat-option value="Burundi"><img class="flag-icon" alt="" src="/assets/BI.svg" /> Burundi</mat-option>
+                    <mat-option value="Rwanda"><img class="flag-icon" alt="" src="/assets/RW.svg" /> Rwanda</mat-option>
+                  </mat-select>
+                </mat-form-field>
+              </div>
+              <div class="field-group">
                 <label class="field-label">You send</label>
                 <div class="currency-row">
                   <mat-form-field appearance="outline" class="amount-field">
-                    <input type="number" matInput formControlName="amount" placeholder="0.00">
+                    <input type="number" step="0.01" matInput aria-label="You send" formControlName="amount" placeholder="0.00">
                     @if (form.get('amount')?.hasError('max')) {
                       <mat-error>Enter a value less than {{ maxSendAmount }}</mat-error>
                     }
@@ -57,24 +62,24 @@
                     }
                   </mat-form-field>
                   <mat-form-field appearance="outline" class="currency-field">
-                    <mat-select [(ngModel)]="fromCurrency" formControlName="fromCurrency" (selectionChange)="onCurrencyChange()">
+                    <mat-select aria-label="Send currency" formControlName="fromCurrency" (selectionChange)="onCurrencyChange()">
                       <mat-select-trigger>
                         @if (form.value.fromCurrency === 'USD') {
                           <span>
-                            <img class="flag-icon" alt="United States" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/US.svg" /> USD
+                            <img class="flag-icon" alt="United States" src="/assets/US.svg" /> USD
                           </span>
                         }
                         @if (form.value.fromCurrency === 'CAD') {
                           <span>
-                            <img class="flag-icon" alt="Canada" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/CA.svg" /> CAD
+                            <img class="flag-icon" alt="Canada" src="/assets/CA.svg" /> CAD
                           </span>
                         }
                       </mat-select-trigger>
                       <mat-option value="USD">
-                        <img class="flag-icon" alt="United States" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/US.svg" /> USD
+                        <img class="flag-icon" alt="United States" src="/assets/US.svg" /> USD
                       </mat-option>
                       <mat-option value="CAD">
-                        <img class="flag-icon" alt="Canada" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/CA.svg" /> CAD
+                        <img class="flag-icon" alt="Canada" src="/assets/CA.svg" /> CAD
                       </mat-option>
                     </mat-select>
                   </mat-form-field>
@@ -84,46 +89,67 @@
                 <label class="field-label">They receive</label>
                 <div class="currency-row">
                   <mat-form-field appearance="outline" class="amount-field">
-                    <input type="number" matInput formControlName="convertedAmount" placeholder="0.00">
+                    <input type="number" step="0.01" matInput aria-label="They receive" formControlName="convertedAmount" placeholder="0.00">
                   </mat-form-field>
                   <mat-form-field appearance="outline" class="currency-field">
-                    <mat-select [(ngModel)]="toCurrency" formControlName="toCurrency" (selectionChange)="onCurrencyChange()">
+                    <mat-select aria-label="Receive currency" formControlName="toCurrency" (selectionChange)="onCurrencyChange()">
                       <mat-select-trigger>
-                        @if (form.value.toCurrency === 'BIF') {
-                          <span>
-                            <img class="flag-icon" alt="Burundi" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/BI.svg" /> BIF
-                          </span>
-                        }
-                        @if (form.value.toCurrency === 'RWF') {
-                          <span>
-                            <img class="flag-icon" alt="Rwanda" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/RW.svg" /> RWF
-                          </span>
-                        }
+                        <img class="flag-icon" alt="" [src]="toCurrency === 'USD' ? '/assets/US.svg' : '/assets/' + destination.flag + '.svg'" />
+                        {{ toCurrency }}
                       </mat-select-trigger>
-                      <mat-option value="BIF">
-                        <img class="flag-icon" alt="Burundi" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/BI.svg" /> BIF
+                      <mat-option [value]="destination.currency">
+                        <img class="flag-icon" alt="" [src]="'/assets/' + destination.flag + '.svg'" /> {{ destination.currency }}
                       </mat-option>
-                      <mat-option value="RWF">
-                        <img class="flag-icon" alt="Rwanda" src="http://purecatamphetamine.github.io/country-flag-icons/3x2/RW.svg" /> RWF
-                      </mat-option>
+                      <mat-option value="USD"><img class="flag-icon" alt="" src="/assets/US.svg" /> USD</mat-option>
                     </mat-select>
                   </mat-form-field>
                 </div>
               </div>
               <div class="field-group">
-                <label class="field-label">Payout method</label>
-                <mat-form-field appearance="outline" class="full-width-field">
-                  <mat-label>Choose how recipient receives money</mat-label>
-                  <mat-select [(ngModel)]="receiveMethod" formControlName="receiveMethod">
-                    @for (method of receiveMethodOptions.get(form.value.toCurrency); track method) {
-                      <mat-option [value]="method">{{ method }}</mat-option>
-                    }
-                  </mat-select>
-                  @if (form.get('receiveMethod')!.hasError('required')) {
-                    <mat-error>Receive method is required</mat-error>
+                <span class="field-label">How should they receive it?</span>
+                <div class="methods" role="group" aria-label="Delivery method">
+                  @for (option of methods; track option.name) {
+                    <button type="button" [attr.aria-pressed]="option.name === method" (click)="selectMethod(option.name)">
+                      <mat-icon>{{ option.icon }}</mat-icon>{{ option.name }}
+                    </button>
                   }
-                </mat-form-field>
+                </div>
+                @if (method === 'Mobile money') {
+                  <label class="choice">Mobile wallet
+                    <select formControlName="receiveMethod">
+                      <option value="">Choose a provider</option>
+                      @for (wallet of destination.wallets; track wallet) {
+                        <option [value]="wallet">{{ wallet }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+                @if (method === 'Bank Transfer') {
+                  <label class="choice">Recipient bank in {{ country }}
+                    <select formControlName="recipientBankName" required>
+                      <option value="">Choose a bank</option>
+                      @for (bank of banks[country]; track bank) {
+                        <option [value]="bank">{{ bank }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+                @if (method === 'Cash Pickup') {
+                  <label class="choice">Pickup provider in {{ country }}
+                    <select formControlName="pickupLocation">
+                      <option value="">Choose a provider</option>
+                      @for (provider of destination.providers; track provider) {
+                        <option [value]="provider">{{ provider }}</option>
+                      }
+                    </select>
+                  </label>
+                  <p class="form-note">Your recipient will need matching photo ID.</p>
+                }
               </div>
+              @if (form.controls['amount'].valid) {
+                <div class="fees"><span>Fees</span><span>{{ cost.fees | number:'1.2-2' }} {{ fromCurrency }}</span></div>
+                <div class="total"><span>Total to pay</span><strong>{{ cost.total | number:'1.2-2' }} {{ fromCurrency }}</strong></div>
+              }
               <button
                 class="btn-primary btn-block"
                 [class.valid]="form.valid"

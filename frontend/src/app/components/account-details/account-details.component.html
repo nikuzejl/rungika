@@ -26,7 +26,8 @@
         </div>
       }
       <div class="orders-section">
-        <h3>Your orders</h3>
+        <h3>Transfer history</h3>
+        <button class="btn-secondary" (click)="loadOrders()" [disabled]="ordersLoading">Refresh status</button>
         @if (ordersLoading) {
           <p class="orders-message">Loading orders...</p>
         }
@@ -47,13 +48,22 @@
                   </div>
                   <div class="order-detail"><span>Recipient:</span> {{ getRecipientDisplayName(order) }}</div>
                   <div class="order-detail"><span>Transfer:</span> {{ getTransferDisplay(order) }}</div>
+                  @if (order.destinationCountry) {
+                    <div class="order-detail"><span>Destination</span> {{ order.destinationCountry }}</div>
+                  }
                   <div class="order-detail"><span>Receive method:</span> {{ order.receiveMethod || 'N/A' }}</div>
+                  @if (order.pickupLocation) {
+                    <div class="order-detail"><span>Pickup location</span> {{ order.pickupLocation }}</div>
+                  }
                   @if (getTransactionTimeDisplay(order)) {
                     <div class="order-detail">
                       <span>Time:</span> {{ order.transactionTime | date: 'medium' }}
                     </div>
                   }
                 </div>
+                @if (['USD','CAD'].includes(order.fromCurrency) && ['BIF','RWF','USD'].includes(order.toCurrency) && order.amount) {
+                  <button class="btn-secondary" (click)="sendAgain(order)">Send again</button>
+                }
                 <span class="order-status">{{ order.status }}</span>
               </div>
             }

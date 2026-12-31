@@ -1,5 +1,6 @@
+import { transferCost } from 'src/app/helpers/transfer-cost'
 import { HttpClient } from '@angular/common/http'
-import { Component, Input } from '@angular/core'
+import { Component, Input, Output, EventEmitter } from '@angular/core'
 import { environment } from 'src/environments/environment.prod'
 import { Router } from '@angular/router'
 
@@ -11,6 +12,11 @@ import { Router } from '@angular/router'
 })
 
 export class TransactionSummaryComponent {
+  get cost() {
+    return transferCost(this.transactionDetails.value.amount)
+  }
+
+  @Output() editRecipient = new EventEmitter<void>()
   @Input() senderDetails: any
   @Input() receiverDetails: any
   @Input() transactionDetails: any
@@ -20,6 +26,7 @@ export class TransactionSummaryComponent {
   constructor(private http: HttpClient, private router: Router) { }
 
   async pay(): Promise<void> {
+    if (this.showSpinner) return
     this.showSpinner = true
     this.paymentError = null
 
@@ -33,16 +40,9 @@ export class TransactionSummaryComponent {
     }
 
     const payment = { transferDetails: this.transactionDetails.value }
-    // 5s maximum wait for submission/redirect
-    const timeout = setTimeout(() => {
-      this.showSpinner = false
-      this.paymentError = 'Payment submission timed out. Please try again.'
-    }, 5000)
-
     this.http.post<{ id?: string, url?: string }>(environment.serverUrl + '/api/v1/payment/submit-details', payment)
       .subscribe({
         next: async (data) => {
-          clearTimeout(timeout)
 
           if (!data?.url) {
             this.showSpinner = false
@@ -57,26 +57,27 @@ export class TransactionSummaryComponent {
             senderFirstName: this.senderDetails.value.firstName,
             senderLastName: this.senderDetails.value.lastName,
             senderEmail: this.senderDetails.value.email,
-            senderPhone: this.senderDetails.value.phone,
+            senderPhone: this.senderDetails.value.senderPhoneCountryCode + this.senderDetails.value.phone,
             recipientName: this.receiverDetails.value.firstName + ' ' + this.receiverDetails.value.lastName,
             recipientFirstName: this.receiverDetails.value.firstName,
             recipientLastName: this.receiverDetails.value.lastName,
-            recipientEmail: this.receiverDetails.value.email,
-            recipientPhone: this.receiverDetails.value.phone,
+            recipientPhone: this.receiverDetails.getRawValue().receiverPhoneCountryCode + this.receiverDetails.value.phone,
             amount: this.transactionDetails.value.amount,
             fromCurrency: this.transactionDetails.value.fromCurrency,
             convertedAmount: this.transactionDetails.value.convertedAmount,
+            destinationCountry: this.transactionDetails.value.destinationCountry,
             toCurrency: this.transactionDetails.value.toCurrency,
             receiveMethod: this.transactionDetails.value.receiveMethod,
-            recipientBankName: this.receiverDetails.value.recipientBankName,
+            recipientBankName: this.transactionDetails.value.recipientBankName,
             recipientAccountNumber: this.receiverDetails.value.recipientAccountNumber,
-            deliveryChannel: this.transactionDetails.value.receiveMethod === 'Bank Transfer' ? 'BANK_TRANSFER' : 'MOBILE_MONEY'
+            pickupLocation: this.transactionDetails.value.pickupLocation,
+            deliveryChannel: this.transactionDetails.value.receiveMethod === 'Cash Pickup' ? 'CASH_PICKUP' :
+              this.transactionDetails.value.receiveMethod === 'Bank Transfer' ? 'BANK_TRANSFER' : 'MOBILE_MONEY'
           }
           sessionStorage.setItem('transferData', JSON.stringify(transferData))
           window.location.href = data.url
         },
         error: (err) => {
-          clearTimeout(timeout)
           this.showSpinner = false
           this.paymentError = 'Payment submission failed. Please try again.'
           console.error('Payment error:', err)

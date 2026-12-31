@@ -16,6 +16,16 @@ public class PaymentConfirmation {
     private String fromCurrency;
     private Double convertedAmount;
     private String toCurrency;
+    private String destinationCountry;
+
+    public String getDestinationCountry() {
+        return destinationCountry;
+    }
+
+    public void setDestinationCountry(String destinationCountry) {
+        this.destinationCountry = destinationCountry;
+    }
+
     private String receiveMethod;
     private String recipientBankName;
     private String recipientAccountNumber;
